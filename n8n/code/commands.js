@@ -23,6 +23,7 @@ const HELP = [
   '/teto <code>id</code> <code>valor</code>: ex. <code>/teto iphone-17 4500</code>',
   '/minimo <code>id</code> <code>valor</code>: ex. <code>/minimo controle 200</code>',
   '/historico <code>id</code> [dias]: preços vistos e variação, ex. <code>/historico iphone-16e 3</code>',
+  '/arremates: o que você comprou, com o anúncio preservado (<code>/arremates apagar N</code> desfaz)',
   '/add <code>termos</code>: ex. <code>/add galaxy s25 fe -ultra teto=2500</code>',
   '   termos com "-" excluem; teto e min em reais',
   '/remover <code>id</code>: só produtos criados por /add',
@@ -112,34 +113,53 @@ function trendLine(label, from, to) {
   return `${arrow} ${label}: <b>${Math.abs(v).toFixed(1).replace('.', ',')}% de ${word}</b>`;
 }
 
-// Resume os preços vistos de um produto numa janela de dias
-function summarizeHistory(product, entries, days, now = Date.now()) {
-  const from = now - days * 86400000;
-  const win = (entries || []).filter((e) => e.t >= from).sort((a, b) => a.t - b.t);
-  const head = `📈 <b>Histórico: ${esc(product.label)}</b> (últimos ${days} dia${days > 1 ? 's' : ''})`;
-  if (!win.length) {
-    return `${head}\nNenhuma oferta vista nesse período. Tente mais dias: <code>/historico ${esc(product.id)} 15</code>`;
-  }
+// Estatísticas de um grupo de preços (já filtrado pela janela e ordenado)
+function statsLines(win, recent) {
   const first = win[0];
   const last = win[win.length - 1];
   const min = win.reduce((a, b) => (b.p < a.p ? b : a));
   const max = win.reduce((a, b) => (b.p > a.p ? b : a));
   const lines = [
-    head,
     `Ofertas vistas: ${win.length}`,
     `Mais recente: <b>${brl2(last.p)}</b> (${dayHour(last.t)})`,
     `Menor: ${brl2(min.p)} (${dayHour(min.t)})`,
     `Maior: ${brl2(max.p)} (${dayHour(max.t)})`,
   ];
   if (win.length > 1) {
-    lines.push('');
     lines.push(trendLine(`Desde a primeira (${brl2(first.p)} em ${dayHour(first.t)})`, first.p, last.p));
     lines.push(trendLine('Em relação ao maior preço', max.p, last.p));
     lines.push(last.p <= min.p ? '🏆 O preço mais recente é o menor do período' : `Ainda ${brl2(last.p - min.p)} acima do menor`);
   }
-  lines.push('');
   lines.push('<i>Últimas ofertas:</i>');
-  for (const e of win.slice(-6).reverse()) lines.push(`${dayHour(e.t)} · ${brl2(e.p)} · ${esc(e.s.split(' ')[0])}`);
+  for (const e of win.slice(-recent).reverse()) lines.push(`${dayHour(e.t)} · ${brl2(e.p)} · ${esc(e.s.split(' ')[0])}`);
+  return lines;
+}
+
+// Resume os preços vistos de um produto numa janela de dias. Produtos com
+// mais de um tamanho (TVs 55" e 65") são resumidos por tamanho: comparar o
+// preço de uma 55" com o de uma 65" daria uma variação sem sentido.
+function summarizeHistory(product, entries, days, now = Date.now(), purchases = []) {
+  const from = now - days * 86400000;
+  const win = (entries || []).filter((e) => e.t >= from).sort((a, b) => a.t - b.t);
+  const head = `📈 <b>Histórico: ${esc(product.label)}</b> (últimos ${days} dia${days > 1 ? 's' : ''})`;
+  const lines = [head];
+  for (const pu of purchases) {
+    lines.push(`🛒 Você arrematou em ${dayHour(pu.boughtAt)}: ${brl2(pu.price)}${pu.size ? ` (${pu.size}")` : ''}`);
+  }
+  if (!win.length) {
+    lines.push(`Nenhuma oferta vista nesse período. Tente mais dias: <code>/historico ${esc(product.id)} 15</code>`);
+    return lines.join('\n');
+  }
+  const sizes = [...new Set(win.map((e) => e.z).filter(Boolean))].sort((a, b) => a - b);
+  if (sizes.length > 1) {
+    for (const z of sizes) {
+      lines.push('', `📺 <b>${z}"</b>`, ...statsLines(win.filter((e) => e.z === z), 3));
+    }
+    const unknown = win.filter((e) => !e.z).length;
+    if (unknown) lines.push('', `<i>${unknown} oferta(s) sem tamanho identificado ficaram de fora do resumo.</i>`);
+  } else {
+    lines.push('', ...statsLines(win, 6));
+  }
   return lines.join('\n');
 }
 
@@ -150,6 +170,8 @@ function brl2(v) {
 function handleCommand(text, store, ctx, now = Date.now()) {
   store.overrides = store.overrides || {};
   store.custom = store.custom || [];
+  store.purchases = store.purchases || [];
+  const purchasesOf = (id) => store.purchases.filter((pu) => pu.id === id);
   const [rawCmd, ...args] = String(text || '').trim().split(/\s+/);
   const cmd = rawCmd.toLowerCase().replace(/@.*$/, '');
   const catalog = ctx.catalog || [];
@@ -165,7 +187,7 @@ function handleCommand(text, store, ctx, now = Date.now()) {
     case '/produtos': {
       if (!catalog.length) return 'Catálogo vazio.';
       const lines = catalog.map((p) =>
-        `${p.active === false ? '⏸' : '🟢'} <code>${esc(p.id)}</code> ${esc(p.label)} · ${brl(p.minPrice || 0)} a ${brl(p.maxPrice)}${p.custom ? ' · <i>via /add</i>' : ''}`);
+        `${p.active === false ? '⏸' : '🟢'} <code>${esc(p.id)}</code> ${esc(p.label)} · ${brl(p.minPrice || 0)} a ${brl(p.maxPrice)}${p.custom ? ' · <i>via /add</i>' : ''}${purchasesOf(p.id).length ? ' · 🛒 arrematado' : ''}`);
       return `<b>Produtos monitorados</b>\n${lines.join('\n')}`;
     }
 
@@ -192,7 +214,49 @@ function handleCommand(text, store, ctx, now = Date.now()) {
       const p = find(args[0]);
       if (!p) return args[0] ? unknown(args[0]) : 'Uso: <code>/historico id [dias]</code>, ex. <code>/historico iphone-16e 3</code>';
       const days = Math.min(45, Math.max(1, parseInt(args[1], 10) || 7));
-      return summarizeHistory(p, (store.history || {})[p.id], days, now);
+      return summarizeHistory(p, (store.history || {})[p.id], days, now, purchasesOf(p.id));
+    }
+
+    case '/arrematei': {
+      // Vem do botão "🛒 Arrematei" (args[0] = "<canal>:<mensagem>"), que
+      // aponta para um alerta guardado em store.alerted, ou de um registro
+      // manual com o anúncio completo em ctx.purchase.
+      let offer = ctx.purchase || null;
+      if (!offer) {
+        offer = (store.alerted || []).find((a) => a.key === args[0]);
+        if (!offer) return 'Não encontrei esse alerta (alertas de antes do botão existir não ficam guardados).';
+      }
+      if (store.purchases.some((pu) => pu.key === offer.key)) {
+        return `Esse arremate já estava registrado. Veja /arremates.`;
+      }
+      store.purchases.push({ ...offer, boughtAt: offer.boughtAt || now });
+      return [
+        `🛒 <b>Arremate registrado!</b>`,
+        `${esc(offer.label)}${offer.size ? ` · ${offer.size}"` : ''}`,
+        `${esc(offer.title || '')}`,
+        `💰 ${brl2(offer.price)}${offer.installment ? ` em ${offer.installment.times}x de ${brl2(offer.installment.each)}` : ''}`,
+        '',
+        '<i>O produto continua em monitoramento. Os próximos alertas dele mostram o que você pagou, e avisam se aparecer mais barato dentro dos 7 dias de arrependimento.</i>',
+      ].join('\n');
+    }
+
+    case '/arremates': {
+      if (args[0] === 'apagar') {
+        const n = parseInt(args[1], 10);
+        if (!n || n < 1 || n > store.purchases.length) return 'Uso: <code>/arremates apagar N</code> (N da lista em /arremates)';
+        const [gone] = store.purchases.splice(n - 1, 1);
+        return `🗑 Arremate apagado: ${esc(gone.label)} · ${brl2(gone.price)}`;
+      }
+      if (!store.purchases.length) return 'Nenhum arremate registrado ainda. Use o botão 🛒 Arrematei de um alerta.';
+      const blocks = store.purchases.map((pu, i) => [
+        `<b>${i + 1}. ${esc(pu.label)}</b>${pu.size ? ` · ${pu.size}"` : ''}`,
+        esc(pu.title || ''),
+        `💰 ${brl2(pu.price)}${pu.installment ? ` em ${pu.installment.times}x de ${brl2(pu.installment.each)}` : ''}${pu.coupon ? ` · cupom <code>${esc(pu.coupon)}</code>` : ''}`,
+        `📅 ${dayHour(pu.boughtAt)} · 📣 ${esc(pu.source || '')}`,
+        `🔗 <a href="${esc(pu.offerUrl || '')}">anúncio</a> · <a href="${esc(pu.postUrl || '')}">post original</a>`,
+      ].join('\n'));
+      const total = store.purchases.reduce((s, pu) => s + pu.price, 0);
+      return `🛒 <b>Seus arremates</b>\n\n${blocks.join('\n\n')}\n\n<b>Total:</b> ${brl2(total)}`;
     }
 
     case '/minimo': {
@@ -250,5 +314,5 @@ if (typeof $input !== 'undefined') {
   const store = $getWorkflowStaticData('global');
   const { catalog } = $('Catálogo de produtos').first().json;
   const body = $('Comando do bot').first().json.body;
-  return [{ json: { text: handleCommand(body.text, store, { catalog, listener: body.listener }) } }];
+  return [{ json: { text: handleCommand(body.text, store, { catalog, listener: body.listener, purchase: body.purchase }) } }];
 }

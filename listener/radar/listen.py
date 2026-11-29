@@ -248,20 +248,27 @@ async def start_bot(http: httpx.AsyncClient):
 
     @bot.on(events.CallbackQuery)
     async def on_button(event):
-        # Botao "📈 Historico de preco" dos alertas: callback "hist:<id>"
+        # Botoes dos alertas: "hist:<produto>" (📈 Historico) e
+        # "buy:<canal>:<mensagem>" (🛒 Arrematei)
         if event.sender_id != config.OWNER_ID:
             await event.answer()
             return
         data = (event.data or b"").decode("utf-8", "ignore")
-        if not data.startswith("hist:"):
+        actions = {
+            "hist:": ("/historico", "Consultando o histórico..."),
+            "buy:": ("/arrematei", "Registrando o arremate..."),
+        }
+        prefix = next((p for p in actions if data.startswith(p)), None)
+        if not prefix:
             await event.answer()
             return
-        await event.answer("Consultando o histórico...")
-        body = {"chat_id": event.chat_id, "text": f"/historico {data[5:]}", "listener": STATE}
+        command, toast = actions[prefix]
+        await event.answer(toast)
+        body = {"chat_id": event.chat_id, "text": f"{command} {data[len(prefix):]}", "listener": STATE}
         try:
             await http.post(config.COMMAND_URL, json=body, headers={"X-Radar-Token": config.WEBHOOK_TOKEN})
         except httpx.HTTPError as exc:
-            log.warning("historico nao chegou ao n8n: %s", exc)
+            log.warning("%s nao chegou ao n8n: %s", command, exc)
 
     await bot.start(bot_token=config.BOT_TOKEN)
     log.info("bot de comandos ativo")

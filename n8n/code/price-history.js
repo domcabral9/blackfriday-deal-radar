@@ -20,13 +20,20 @@ function recordPrice(store, result, post, now = Date.now()) {
   const id = ids[0];
   const list = (store.history[id] = store.history[id] || []);
   const key = `${post.source?.channel_id}:${post.message_id}`;
-  if (list.some((e) => e.k === key)) return false;
+  const existing = list.find((e) => e.k === key);
+  if (existing) {
+    // Registro antigo, de antes do tamanho ser gravado: só completa
+    if (result.size && !existing.z) existing.z = result.size;
+    return false;
+  }
 
   list.push({
     k: key,
     t: Date.parse(post.posted_at) || now,
     p: result.price,
     s: post.source?.title || '',
+    // tamanho (TVs): o resumo separa 55" de 65"
+    ...(result.size ? { z: result.size } : {}),
   });
   list.sort((a, b) => a.t - b.t);
   const cutoff = now - KEEP_DAYS * 86400000;

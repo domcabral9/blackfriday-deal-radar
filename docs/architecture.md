@@ -106,3 +106,18 @@ recebe o toque é o listener, que responde ao Telegram e repassa ao n8n como `/h
 O histórico foi carregado retroativamente com os posts guardados desde 11/11, enviados com
 `history_only: true`: passam pela análise sem o corte de idade e param no registro de preço, sem
 gerar alerta.
+
+## Arremates
+
+O botão "🛒 Arrematei" de cada alerta registra a compra com o anúncio completo (título, preço,
+parcelamento, cupom, link da oferta, post original e canal). Como o `callback_data` do Telegram
+carrega só 64 bytes, o botão leva apenas `buy:<canal>:<mensagem>`, e o nó "Formatar alerta" guarda
+os últimos 200 alertas enviados em `alerted` para o comando achar o anúncio.
+
+O produto arrematado continua em monitoramento. Os alertas seguintes dele mostram o que foi pago e
+comparam com a oferta nova, sempre no mesmo tamanho. Se a oferta nova for mais barata dentro de 7
+dias da compra, o alerta lembra do direito de arrependimento da compra online (CDC, art. 49).
+
+Em produtos com mais de um tamanho, o histórico guarda o tamanho detectado em cada oferta (`z`) e o
+`/historico` resume cada tamanho separadamente; comparar uma TV de 55" com uma de 65" produzia
+variações em % sem sentido.

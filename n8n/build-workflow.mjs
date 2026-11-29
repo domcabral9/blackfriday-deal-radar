@@ -69,7 +69,8 @@ const nodes = [
         row: {
           // callback lido pelo listener (bot via MTProto) e virado em /historico
           buttons: [
-            { text: '📈 Histórico de preço', additionalFields: { callback_data: '={{ "hist:" + $json.products[0].id }}' } },
+            { text: '📈 Histórico', additionalFields: { callback_data: '={{ "hist:" + $json.products[0].id }}' } },
+            { text: '🛒 Arrematei', additionalFields: { callback_data: '={{ "buy:" + $json.alertKey }}' } },
           ],
         },
       }],

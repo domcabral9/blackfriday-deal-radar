@@ -362,7 +362,7 @@
       "text": "‼️Hisense Smart TV UHD 4K HI-QLED\n\n🤑Resgate o cupom: BLACK150 no anúncio\n\n43 POLEGADAS\nSaindo a R$ 1.417 EM ATÉ 10X SEM JUROS\n🛒https://link.amazon/B0hwaxHCk\n\n65 POLEGADAS\nSaindo a R$ 2.783 EM ATÉ 10X SEM JUROS\n🛒https://link.amazon/B0h4HqJ2D",
       "urls": ["https://link.amazon/B0hwaxHCk", "https://link.amazon/B0h4HqJ2D"]
     },
-    "expect": { "status": "alerta", "product": "tv-qled-55-65", "price": 2783, "offerUrl": "https://link.amazon/B0h4HqJ2D", "coupon": "BLACK150" }
+    "expect": { "status": "alerta", "product": "tv-qled-55-65", "price": 2783, "offerUrl": "https://link.amazon/B0h4HqJ2D", "coupon": "BLACK150", "size": 65 }
   },
   {
     "name": "QLED de 50\" é descartada",

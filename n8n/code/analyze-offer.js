@@ -225,6 +225,14 @@ function analyze(rawPost, catalog, settings = {}, now = Date.now()) {
     ? post.urls
     : (post.urls || []).filter((u) => scopedText.includes(u));
   const { cash, installments } = extractPrices(scopedText || '');
+  // Tamanho detectado (produtos com size): o histórico separa 55" de 65",
+  // senão a variação em % compara TVs diferentes
+  let size = null;
+  if (primary.size) {
+    const sizes = [].concat(primary.size).join('|');
+    const hit = normalize(String(scopedText).replace(/r\$\s*[\d.,]+/gi, ' ')).match(new RegExp(`\\b(${sizes})(?!\\d)`));
+    size = hit ? Number(hit[1]) : null;
+  }
   const plausibleCash = cash.filter((v) => v >= primary.minPrice);
   const plausibleInst = installments.filter((i) => i.total >= primary.minPrice);
 
@@ -238,11 +246,12 @@ function analyze(rawPost, catalog, settings = {}, now = Date.now()) {
   const installment = plausibleInst.sort((a, b) => a.total - b.total)[0] || null;
 
   if (price !== null && price > primary.maxPrice) {
-    return { status: 'acima_do_teto', matched: matched.map((p) => p.id), price };
+    return { status: 'acima_do_teto', matched: matched.map((p) => p.id), price, size };
   }
 
   return {
     status: 'alerta',
+    size,
     products: matched.map((p) => ({ id: p.id, label: p.label })),
     highlight: Boolean(primary.highlight),
     ramWarning: primary.ram && !ramMentions(normalize(post.text.replace(/r\$\s*[\d.,]+/gi, ' '))).length

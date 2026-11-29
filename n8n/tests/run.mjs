@@ -200,6 +200,49 @@ if (corpusPath === '--preview') {
     ['sem dados sugere aumentar a janela', /Nenhuma oferta vista/.test(summarizeHistory({ id: 'kindle', label: 'Kindle' }, [], 3, hNow))],
     ['/historico responde pelo bot', /Histórico: iPhone 16e/.test(handleCommand('/historico iphone-16e 3', { history: hs.history }, { catalog: currentCatalog() }, hNow))],
   ];
+  // Histórico por tamanho: 55" e 65" resumidos separados
+  const tvHist = [
+    { k: 'a', t: Date.parse('2026-11-23T11:10:00Z'), p: 1969.99, s: 'VRL', z: 55 },
+    { k: 'b', t: Date.parse('2026-11-26T23:10:00Z'), p: 1857, s: 'Rodrigo', z: 55 },
+    { k: 'c', t: Date.parse('2026-11-24T10:00:00Z'), p: 2899, s: 'VRL', z: 65 },
+    { k: 'd', t: Date.parse('2026-11-29T20:11:00Z'), p: 2679, s: 'VRL', z: 65 },
+  ];
+  const tvSum = summarizeHistory({ id: 'tv-qled-55-65', label: 'TV QLED' }, tvHist, 7, Date.parse('2026-11-29T21:00:00Z'));
+  histChecks.push(
+    ['TV: resumo separado por tamanho', /📺 <b>55"<\/b>[\s\S]*📺 <b>65"<\/b>/.test(tvSum)],
+    ['TV: 65" compara só com 65" (queda de 7,6%)', /65"[\s\S]*7,6% de queda/.test(tvSum)],
+    ['TV: nenhuma "alta" falsa misturando tamanhos', !/de alta/.test(tvSum)],
+  );
+
+  // Arremates: alerta guardado -> botão -> registro -> próximos alertas
+  const { formatAlert, rememberAlert } = load('format-message.js');
+  const ps = {};
+  const tvOffer = {
+    products: [{ id: 'tv-qled-55-65', label: 'Smart TV QLED / QD-Mini LED 55" ou 65"' }], title: 'Smart Tv 65" TCL QLED 4K T6C',
+    price: 2679, installment: null, coupon: 'BLACKAE7', source: { channel_id: 1310551396, title: 'VRL Melhores Promoções' },
+    messageId: 73632, postUrl: 'https://t.me/vrlofertas/73632', offerUrl: 'https://cutt.ly/vyFOnxiK', postedAt: '2026-11-29T20:11:00Z', size: 65,
+  };
+  const key = rememberAlert(ps, tvOffer, formatAlert(tvOffer));
+  const bNow = Date.parse('2026-11-29T21:00:00Z');
+  const buyCmd = (k) => handleCommand(`/arrematei ${k}`, ps, { catalog: currentCatalog() }, bNow);
+  const later = (price, size, iso) => formatAlert({ ...tvOffer, price, size, messageId: 1 }, new Date(iso), ps.purchases).text;
+  const purchaseChecks = [
+    ['alerta guardado com chave canal:mensagem', key === '1310551396:73632' && ps.alerted.length === 1],
+    ['botão registra o arremate', /Arremate registrado/.test(buyCmd(key)) && ps.purchases.length === 1],
+    ['segundo toque não duplica', /já estava registrado/.test(buyCmd(key)) && ps.purchases.length === 1],
+    ['alerta antigo sem registro explica', /Não encontrei esse alerta/.test(buyCmd('1:999'))],
+    ['/arremates lista anúncio, cupom e links', /TCL QLED 4K T6C[\s\S]*BLACKAE7[\s\S]*cutt\.ly\/vyFOnxiK[\s\S]*Total:/.test(handleCommand('/arremates', ps, { catalog: currentCatalog() }, bNow))],
+    ['/produtos marca o produto como arrematado', /tv-qled-55-65<\/code>[^\n]*🛒 arrematado/.test(handleCommand('/produtos', ps, { catalog: currentCatalog() }, bNow))],
+    ['/historico mostra o arremate', /🛒 Você arrematou/.test(handleCommand('/historico tv-qled-55-65', ps, { catalog: currentCatalog() }, bNow))],
+    ['próximo alerta mostra que já foi arrematado', /Já arrematado<\/b> em 29\/11 por R\$\s?2\.679,00 \(65"\)/.test(later(2899, 65, '2026-11-30T12:00:00Z'))],
+    ['mais barato dentro de 7 dias lembra o arrependimento', /R\$\s?180,00 mais barato<\/b>[^\n]*arrependimento \(até 06\/12\)/.test(later(2499, 65, '2026-12-02T12:00:00Z'))],
+    ['mais barato depois de 7 dias não fala em arrependimento', !/arrependimento/.test(later(2499, 65, '2026-12-10T12:00:00Z'))],
+    ['mais caro mostra que valeu a pena', /acima do que você pagou 👍/.test(later(2899, 65, '2026-11-30T12:00:00Z'))],
+    ['outro tamanho não compara preço', !/mais barato|acima do que/.test(later(1800, 55, '2026-11-30T12:00:00Z'))],
+    ['/arremates apagar desfaz', /Arremate apagado/.test(handleCommand('/arremates apagar 1', ps, { catalog: currentCatalog() }, bNow)) && ps.purchases.length === 0],
+  ];
+  histChecks.push(...purchaseChecks);
+
   for (const [name, ok] of histChecks) {
     if (!ok) failed++;
     console.log(`${ok ? 'ok     ' : 'FALHOU '} histórico: ${name}`);

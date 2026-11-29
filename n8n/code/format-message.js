@@ -31,7 +31,34 @@ function refPriceLine(price, refPrice) {
   return `📊 Dentro da sua faixa (${range})`;
 }
 
-function formatAlert(offer, now = new Date()) {
+const DAY = 86400000;
+const REGRET_DAYS = 7; // direito de arrependimento em compra online (CDC, art. 49)
+
+// Produto já arrematado: mostra o que foi pago e compara com a oferta nova.
+// Mais barato dentro dos 7 dias de arrependimento vale devolver e recomprar.
+function purchaseLines(offer, purchases, now = new Date()) {
+  const id = offer.products[0].id;
+  const mine = (purchases || []).filter((pu) => pu.id === id);
+  if (!mine.length) return [];
+  const sameSize = mine.filter((pu) => !offer.size || !pu.size || pu.size === offer.size);
+  const pu = (sameSize.length ? sameSize : mine).slice(-1)[0];
+  const lines = [`✅ <b>Já arrematado</b> em ${stamp(pu.boughtAt).slice(0, 5)} por ${brl(pu.price)}${pu.size ? ` (${pu.size}")` : ''} · em monitoramento`];
+  if (offer.price === null || offer.price === undefined || !sameSize.length) return lines;
+  const diff = offer.price - pu.price;
+  if (diff < -0.5) {
+    const deadline = pu.boughtAt + REGRET_DAYS * DAY;
+    const within = now.getTime() <= deadline;
+    lines.push(`🔻 <b>${brl(-diff)} mais barato</b> do que você pagou` +
+      (within ? ` · ainda dá para usar o arrependimento (até ${stamp(deadline).slice(0, 5)})` : ''));
+  } else if (diff > 0.5) {
+    lines.push(`🔺 ${brl(diff)} acima do que você pagou 👍`);
+  } else {
+    lines.push('➖ Mesmo preço que você pagou');
+  }
+  return lines;
+}
+
+function formatAlert(offer, now = new Date(), purchases = []) {
   const [main, ...others] = offer.products;
   const lines = [];
   if (offer.highlight) lines.push('⭐⭐ <b>COMPRA PLANEJADA</b> ⭐⭐');
@@ -59,6 +86,9 @@ function formatAlert(offer, now = new Date()) {
     lines.push('💰 <i>preço não identificado no post</i>');
   }
 
+  const bought = purchaseLines(offer, purchases, now);
+  if (bought.length) lines.push(...bought);
+
   lines.push(offer.coupon ? `🎟 Cupom: <code>${esc(offer.coupon)}</code>` : '🎟 Sem cupom');
   lines.push(`📣 Fonte: <b>${esc(offer.source?.title)}</b>`);
   lines.push(`🕒 ${stamp(now)}`);
@@ -71,8 +101,36 @@ function formatAlert(offer, now = new Date()) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { formatAlert, refPriceLine, esc, brl, stamp };
+// Guarda o alerta enviado, para o botão "🛒 Arrematei" achar o anúncio
+// completo depois (o callback do Telegram só carrega 64 bytes)
+function rememberAlert(store, offer, formatted) {
+  const key = `${offer.source?.channel_id}:${offer.messageId}`;
+  store.alerted = (store.alerted || []).filter((a) => a.key !== key);
+  store.alerted.push({
+    key,
+    id: offer.products[0].id,
+    label: offer.products[0].label,
+    title: offer.title,
+    price: offer.price,
+    installment: offer.installment || null,
+    coupon: offer.coupon || null,
+    offerUrl: formatted.offerUrl,
+    postUrl: offer.postUrl,
+    source: offer.source?.title || '',
+    postedAt: offer.postedAt,
+    size: offer.size || null,
+  });
+  store.alerted = store.alerted.slice(-200);
+  return key;
+}
+
+if (typeof module !== 'undefined') module.exports = { formatAlert, purchaseLines, rememberAlert, refPriceLine, esc, brl, stamp };
 
 if (typeof $input !== 'undefined') {
-  return $input.all().map((item) => ({ json: { ...item.json, ...formatAlert(item.json) } }));
+  const store = $getWorkflowStaticData('global');
+  return $input.all().map((item) => {
+    const formatted = formatAlert(item.json, new Date(), store.purchases || []);
+    const alertKey = rememberAlert(store, item.json, formatted);
+    return { json: { ...item.json, ...formatted, alertKey } };
+  });
 }
