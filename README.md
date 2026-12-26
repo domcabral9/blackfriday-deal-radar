@@ -7,6 +7,10 @@ oferta ou o post original.
 
 Tudo open source, rodando em hardware próprio, construído na semana anterior à Black Friday de 2026.
 
+> **Arquivado em dezembro de 2026.** A campanha terminou com todas as compras feitas. O radar está
+> desligado e sem credenciais ativas, e volta a cada Black Friday pelo
+> [roteiro de reativação](docs/REACTIVATION.md), sempre com data marcada para acabar.
+
 <p align="center">
   <img src="docs/images/bot-status-e-alertas.jpg" width="300" alt="Bot com aviso de radar online, status e dois alertas de oferta">
   &nbsp;&nbsp;
@@ -98,6 +102,24 @@ node n8n/tests/run.mjs --preview       # mostra cada alerta como chega no bot
 node n8n/tests/run.mjs corpus.jsonl    # roda posts reais e resume o que alertaria
 ```
 
+## Campanha 2026
+
+O radar ficou no ar de 20/11 a 26/12, com 17 produtos monitorados e 610 ofertas de produtos-alvo
+registradas no histórico de preços. Durante a campanha, o bot ganhou comandos que só se mostraram
+necessários com uso real: histórico de preço por produto e por tamanho de tela, registro de compras
+e aviso quando uma oferta mais barata aparece dentro do prazo de arrependimento.
+
+Os incidentes viraram correções permanentes:
+
+| Data | Incidente | Correção |
+|---|---|---|
+| 20/11 | Congelamento da VM pelo host deixou o disco em somente leitura | watchdog no Windows e timeout de disco de 30 min na VM |
+| 21/11 | VM restaurada de estado salvo voltou com o relógio 11 h atrasado | sincronização de NTP a cada 2 min |
+| 28/11 | Execuções paralelas do n8n sobrescreviam o static data | webhooks síncronos, que enfileiram as execuções |
+| 27/11 | Conexão com o Telegram travada sem cair: 8 h sem alertas na madrugada da Black Friday | timeout em toda chamada, reinício automático após 8 min sem resposta e alerta de saúde a qualquer hora |
+
+Detalhes de cada um em [*Problemas conhecidos*](docs/DEVELOPMENT.md#problemas-conhecidos).
+
 ## Stack
 
 | Camada | Tecnologia |
@@ -111,7 +133,7 @@ node n8n/tests/run.mjs corpus.jsonl    # roda posts reais e resume o que alertar
 ## Estrutura
 
 ```
-├── listener/radar/      # listen.py, extract.py, login.py, backfill.py
+├── listener/radar/      # listen.py, extract.py, login.py, logout.py, backfill.py
 ├── n8n/
 │   ├── code/            # código dos Code nodes (fonte de verdade, testado)
 │   ├── tests/           # harness + fixtures com formatos reais dos canais
@@ -130,11 +152,16 @@ node n8n/tests/run.mjs corpus.jsonl    # roda posts reais e resume o que alertar
   ser revogada em *Configurações > Dispositivos*.
 - Editor e webhooks escutam só em `127.0.0.1` da VM. O acesso ao editor é por túnel SSH, e cada
   webhook exige um header de autenticação.
+- Credenciais têm a validade de uma campanha. Toda reativação gera token e chaves novos e marca a
+  data de encerramento; no dia, um script exporta os dados, encerra a sessão do Telegram no
+  servidor e remove stack, segredos e agendamentos.
 
 ## Documentação
 
 - [Arquitetura](docs/architecture.md): fluxo completo e o porquê de cada componente.
 - [Desenvolvimento e operação](docs/DEVELOPMENT.md): subir do zero, mudar regras, comandos do bot,
   healthcheck e problemas conhecidos.
+- [Reativação e desativação](docs/REACTIVATION.md): ligar o radar para uma nova campanha e
+  desligá-lo sem deixar credencial ou agendamento para trás.
 
 Projeto pessoal, sem fins comerciais.

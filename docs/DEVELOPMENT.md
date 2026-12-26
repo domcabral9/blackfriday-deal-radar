@@ -1,7 +1,8 @@
 # Desenvolvimento e operação
 
 Referência prática: como o ambiente está montado, como colocar no ar do zero, como mudar regras e o
-que já deu errado. A visão de arquitetura está em [`architecture.md`](./architecture.md).
+que já deu errado. A visão de arquitetura está em [`architecture.md`](./architecture.md). Para ligar
+o radar numa nova campanha e desligá-lo no fim, siga [`REACTIVATION.md`](./REACTIVATION.md).
 
 ## Estrutura do repositório
 
@@ -11,6 +12,7 @@ que já deu errado. A visão de arquitetura está em [`architecture.md`](./archi
 │       ├── listen.py       # serviço contínuo: canal -> webhook do n8n
 │       ├── extract.py      # mensagem do Telegram -> payload JSON
 │       ├── login.py        # login interativo único, lista IDs dos canais
+│       ├── logout.py       # encerra a sessão no servidor do Telegram
 │       └── backfill.py     # baixa histórico para massa de teste
 ├── n8n/
 │   ├── code/               # código dos Code nodes (fonte de verdade)
@@ -20,6 +22,8 @@ que já deu errado. A visão de arquitetura está em [`architecture.md`](./archi
 ├── deploy/
 │   ├── docker-compose.yml  # stack "deal-radar": n8n dedicado + listener
 │   ├── deploy-workflow.sh  # testa, gera, importa e publica o workflow
+│   ├── vm/                 # ajustes da VM e lado VM da desativação
+│   ├── windows/            # ciclo da VM, autostart, encerramento da campanha
 │   └── .env.example
 └── docs/
 ```
@@ -103,6 +107,9 @@ abortado e o disco remontado como somente leitura.
 Para registrar o script de logoff: `gpedit.msc` > *Configuração do Usuário* > *Configurações do
 Windows* > *Scripts (Logon/Logoff)* > *Fazer logoff* > aba *Scripts do PowerShell* > *Adicionar*, com
 o caminho completo de `stop-vm.ps1`.
+
+`uninstall-autostart.ps1` (admin) desfaz as três peças: serviço, tarefas e logoff. O
+`deactivate.ps1` chama esse script no fim de cada campanha.
 
 ## Healthcheck
 
